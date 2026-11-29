@@ -24,7 +24,16 @@ const MENU = {
   ],
 };
 
-const SPINES = ["#0f5a45", "#2f4b7c", "#8a3b2e", "#b07d1c", "#5b4a8a", "#3f6f78", "#7a4a63", "#4d5a2c"];
+// Iconos de línea (trazo plano) para el menú
+const ICONS = {
+  catalogo: '<path d="M12 6.5C10.5 5.3 8.3 4.8 5 5v13c3.3-.2 5.5.3 7 1.5 1.5-1.2 3.7-1.7 7-1.5V5c-3.3-.2-5.5.3-7 1.5zM12 6.5v13"/>',
+  mis: '<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  prestamos: '<path d="M7 3.5h10v17l-5-4-5 4z"/>',
+  usuarios: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-4 3.5-6 7-6s6.2 2 7 6"/>',
+  reportes: '<path d="M5 20V10M12 20V4M19 20v-7"/>',
+};
+
+const SPINES =["#0f5a45", "#2f4b7c", "#8a3b2e", "#b07d1c", "#5b4a8a", "#3f6f78", "#7a4a63", "#4d5a2c"];
 
 createApp({
   setup() {
@@ -70,7 +79,9 @@ createApp({
     const esAdmin = computed(() => user.value?.rol === "administrador");
     const esStaff = computed(() => ["administrador", "bibliotecario"].includes(user.value?.rol));
     const esLector = computed(() => user.value?.rol === "lector");
-    const menu = computed(() => (user.value ? MENU[user.value.rol] : []));
+    const menu = computed(() =>
+      user.value ? MENU[user.value.rol].map((n) => ({ ...n, icon: ICONS[n.id] })) : []
+    );
     const iniciales = computed(() =>
       (user.value?.nombre || "?").split(/\s+/).slice(0, 2).map((p) => p[0]).join("").toUpperCase()
     );

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="../css/styles.css?v=3">
 </head>
 <body>
 <div id="app" v-cloak>
@@ -68,12 +68,13 @@
   <!-- ===================== APP ===================== -->
   <div v-else class="shell">
     <aside class="side">
+      <span class="ribbon" aria-hidden="true"></span>
       <div class="brand">
         <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="m16.5 5.5 3.6-.9 3 14.3-3.6.9z" transform="translate(-2.5 0)"/></svg>
         BiblioPer
       </div>
       <nav class="nav" aria-label="Secciones">
-        <button v-for="n in menu" :key="n.id" :class="{on: view===n.id}" :aria-current="view===n.id ? 'page' : null" @click="ir(n.id)">{{ n.label }}</button>
+        <button v-for="n in menu" :key="n.id" :class="{on: view===n.id}" :aria-current="view===n.id ? 'page' : null" @click="ir(n.id)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" v-html="n.icon"></svg>{{ n.label }}</button>
       </nav>
       <div class="me">
         <div class="avatar">{{ iniciales }}</div>
@@ -110,6 +111,7 @@
 
         <div class="grid">
           <article v-for="l in librosFiltrados" :key="l.id" class="book" :style="{'--spine': spine(l.categoria)}">
+            <div class="spine" aria-hidden="true"><i></i><i></i></div>
             <div class="book-body">
               <h2>{{ l.titulo }}</h2>
               <p class="author">{{ l.autor }}</p>
@@ -399,7 +401,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
-<script src="api.js"></script>
-<script src="app.js"></script>
+<script src="api.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
