@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BiblioPer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app" v-cloak>
+
+  <div v-if="arrancando" class="boot">Abriendo la biblioteca…</div>
+
+  <!-- ===================== ACCESO ===================== -->
+  <main v-else-if="!user" class="auth">
+    <section class="auth-hero" aria-hidden="true">
+      <div class="shelf">
+        <i style="--h:78%;--c:#0f5a45"></i><i style="--h:64%;--c:#b07d1c"></i><i style="--h:88%;--c:#2f4b7c"></i>
+        <i style="--h:70%;--c:#8a3b2e"></i><i style="--h:82%;--c:#e9e4d3"></i><i style="--h:60%;--c:#3f6f78"></i>
+        <i style="--h:92%;--c:#0f5a45"></i><i style="--h:72%;--c:#5b4a8a"></i><i style="--h:66%;--c:#b07d1c"></i>
+      </div>
+      <h1>BiblioPer</h1>
+      <p>Busca, reserva y lleva el control de los libros de tu biblioteca.</p>
+    </section>
+
+    <section class="auth-panel">
+      <div class="tabs" role="tablist">
+        <button role="tab" :aria-selected="modo==='login'" :class="{on: modo==='login'}" @click="modo='login'; authError=''">Ingresar</button>
+        <button role="tab" :aria-selected="modo==='registro'" :class="{on: modo==='registro'}" @click="modo='registro'; authError=''">Crear cuenta</button>
+      </div>
+
+      <form v-if="modo==='login'" @submit.prevent="entrar" class="form">
+        <label>Documento
+          <input v-model="loginForm.documento" required autocomplete="username" autofocus>
+        </label>
+        <label>Contraseña
+          <input type="password" v-model="loginForm.contrasena" required autocomplete="current-password">
+        </label>
+        <p v-if="authError" class="alert error" role="alert">{{ authError }}</p>
+        <button class="btn primary block" :disabled="busy">{{ busy ? 'Ingresando…' : 'Ingresar' }}</button>
+      </form>
+
+      <form v-else @submit.prevent="registrarme" class="form">
+        <label>Nombre completo
+          <input v-model="regForm.nombre" required autocomplete="name">
+        </label>
+        <div class="row2">
+          <label>Documento
+            <input v-model="regForm.documento" required maxlength="20" autocomplete="off">
+          </label>
+          <label>Correo
+            <input type="email" v-model="regForm.correo" required autocomplete="email">
+          </label>
+        </div>
+        <label>Contraseña
+          <input type="password" v-model="regForm.contrasena" required minlength="6" maxlength="72" autocomplete="new-password">
+          <small>Mínimo 6 caracteres.</small>
+        </label>
+        <p v-if="authError" class="alert error" role="alert">{{ authError }}</p>
+        <button class="btn primary block" :disabled="busy">{{ busy ? 'Creando…' : 'Crear cuenta' }}</button>
+      </form>
+    </section>
+  </main>
+
+  <!-- ===================== APP ===================== -->
+  <div v-else class="shell">
+    <aside class="side">
+      <div class="brand">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="m16.5 5.5 3.6-.9 3 14.3-3.6.9z" transform="translate(-2.5 0)"/></svg>
+        BiblioPer
+      </div>
+      <nav class="nav" aria-label="Secciones">
+        <button v-for="n in menu" :key="n.id" :class="{on: view===n.id}" :aria-current="view===n.id ? 'page' : null" @click="ir(n.id)">{{ n.label }}</button>
+      </nav>
+      <div class="me">
+        <div class="avatar">{{ iniciales }}</div>
+        <div class="me-text"><strong>{{ user.nombre }}</strong><small>{{ rolLabel(user.rol) }}</small></div>
+        <button class="btn ghost sm" @click="salir">Salir</button>
+      </div>
+    </aside>
+
+    <main class="main">
+
+      <!-- ---------- CATÁLOGO ---------- -->
+      <section v-if="view==='catalogo'">
+        <header class="page-head">
+          <div>
+            <h1>Catálogo</h1>
+            <p class="sub">{{ libros.length }} títulos, {{ totalLibres }} ejemplares disponibles</p>
+          </div>
+          <button v-if="esStaff" class="btn primary" @click="abrirLibro()">Agregar libro</button>
+        </header>
+
+        <div class="toolbar">
+          <input class="search" type="search" v-model="q" placeholder="Busca por título, autor, categoría o ISBN" aria-label="Buscar libros">
+          <div class="chips">
+            <button v-for="f in filtros" :key="f.id" :class="{on: filtro===f.id}" @click="filtro=f.id">{{ f.label }}</button>
+          </div>
+        </div>
+
+        <p v-if="cargando && !libros.length" class="empty">Cargando catálogo…</p>
+        <div v-else-if="!librosFiltrados.length" class="empty">
+          <strong>{{ libros.length ? 'Ningún libro coincide con tu búsqueda' : 'Todavía no hay libros en el catálogo' }}</strong>
+          <span v-if="!libros.length && esStaff">Agrega el primero con el botón "Agregar libro".</span>
+          <span v-else-if="libros.length">Prueba con otro título o quita los filtros.</span>
+        </div>
+
+        <div class="grid">
+          <article v-for="l in librosFiltrados" :key="l.id" class="book" :style="{'--spine': spine(l.categoria)}">
+            <div class="book-body">
+              <h2>{{ l.titulo }}</h2>
+              <p class="author">{{ l.autor }}</p>
+              <p class="meta">
+                <span v-if="l.categoria">{{ l.categoria }}</span>
+                <span v-if="l.anio_publicacion">{{ l.anio_publicacion }}</span>
+                <span class="isbn">ISBN {{ l.isbn }}</span>
+              </p>
+
+              <p class="avail" :class="{none: disponibles(l)===0}">
+                <b>{{ disponibles(l) }}</b> de {{ l.ejemplares.length }} {{ l.ejemplares.length === 1 ? 'ejemplar disponible' : 'ejemplares disponibles' }}
+              </p>
+
+              <ul v-if="esStaff && l.ejemplares.length" class="copies">
+                <li v-for="e in l.ejemplares" :key="e.id" :class="e.estado">{{ e.codigo }}</li>
+              </ul>
+
+              <div class="book-actions">
+                <button v-if="esLector && disponibles(l)===0" class="btn sm primary" :disabled="busy" @click="reservar(l)">Reservar</button>
+                <span v-else-if="esLector" class="hint">Pide el préstamo en el mostrador</span>
+                <template v-if="esStaff">
+                  <button class="btn sm" @click="abrirEjemplar(l)">Agregar ejemplar</button>
+                  <button class="btn sm ghost" @click="abrirLibro(l)">Editar</button>
+                  <button class="btn sm ghost danger" @click="eliminarLibro(l)">Eliminar</button>
+                </template>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- ---------- MIS PRÉSTAMOS ---------- -->
+      <section v-if="view==='mis'">
+        <header class="page-head">
+          <div><h1>Mis préstamos</h1><p class="sub">Tu historial, del más reciente al más antiguo</p></div>
+        </header>
+
+        <p v-if="multasPendientes > 0" class="alert warn">
+          Tienes multas pendientes por {{ fmtMoneda(multasPendientes) }}. Págalas en el mostrador para poder pedir nuevos libros.
+        </p>
+
+        <p v-if="cargando && !misPrestamos.length" class="empty">Cargando…</p>
+        <div v-else-if="!misPrestamos.length" class="empty">
+          <strong>Aún no has pedido libros prestados</strong>
+          <span>Busca uno en el catálogo y pídelo en el mostrador.</span>
+          <button class="btn primary" @click="ir('catalogo')">Ir al catálogo</button>
+        </div>
+
+        <ul class="loans">
+          <li v-for="p in misPrestamos" :key="p.id" class="loan" :class="{late: vencido(p)}">
+            <div class="loan-main">
+              <h2>{{ tituloDe(p) }}</h2>
+              <p class="meta"><span>Ejemplar {{ codigoDe(p) }}</span><span>Préstamo #{{ p.id }}</span></p>
+            </div>
+            <dl class="loan-dates">
+              <div><dt>Prestado</dt><dd>{{ fmtFecha(p.fecha_prestamo) }}</dd></div>
+              <div v-if="p.estado==='activo'"><dt>Vence</dt><dd>{{ fmtFecha(p.fecha_vencimiento) }}</dd></div>
+              <div v-else><dt>Devuelto</dt><dd>{{ fmtFecha(p.fecha_devolucion) }}</dd></div>
+            </dl>
+            <div class="loan-state">
+              <span v-if="p.estado==='activo'" class="pill" :class="vencido(p) ? 'red' : 'green'">{{ textoVence(p) }}</span>
+              <span v-else class="pill">Devuelto</span>
+              <span v-if="p.multa" class="pill" :class="p.multa.pagada ? 'green' : 'red'">
+                Multa {{ fmtMoneda(p.multa.valor) }} · {{ p.multa.pagada ? 'pagada' : 'pendiente' }}
+              </span>
+            </div>
+          </li>
+        </ul>
+      </section>
+
+      <!-- ---------- PRÉSTAMOS (PERSONAL) ---------- -->
+      <section v-if="view==='prestamos' && esStaff">
+        <header class="page-head">
+          <div><h1>Préstamos</h1><p class="sub">Registra préstamos, devoluciones y cobros de multas</p></div>
+        </header>
+
+        <div class="cols">
+          <form class="panel" @submit.prevent="prestar">
+            <h2>Registrar préstamo</h2>
+            <label>Documento del lector
+              <input v-model="prestamoForm.documento" list="lista-lectores" required autocomplete="off">
+              <datalist id="lista-lectores"><option v-for="u in lectoresActivos" :key="u.id" :value="u.documento">{{ u.nombre }}</option></datalist>
+            </label>
+            <label>Código del ejemplar
+              <input v-model="prestamoForm.codigo" list="lista-codigos" required autocomplete="off">
+              <datalist id="lista-codigos"><option v-for="c in codigosLibres" :key="c.codigo" :value="c.codigo">{{ c.titulo }}</option></datalist>
+            </label>
+            <button class="btn primary" :disabled="busy">Registrar préstamo</button>
+            <p v-if="ultimoPrestamo" class="alert ok">
+              Préstamo #{{ ultimoPrestamo.id }} registrado. Vence el {{ fmtFecha(ultimoPrestamo.fecha_vencimiento) }}.
+            </p>
+          </form>
+
+          <div class="stack">
+            <form class="panel" @submit.prevent="devolver(Number(devId))">
+              <h2>Registrar devolución</h2>
+              <label>Número de préstamo
+                <input type="number" min="1" v-model="devId" required>
+              </label>
+              <button class="btn primary" :disabled="busy">Registrar devolución</button>
+              <div v-if="ultimaDevolucion" class="alert" :class="ultimaDevolucion.multa ? 'warn' : 'ok'">
+                <template v-if="ultimaDevolucion.multa">
+                  Préstamo #{{ ultimaDevolucion.id }} devuelto con retraso. Multa #{{ ultimaDevolucion.multa.id }} por {{ fmtMoneda(ultimaDevolucion.multa.valor) }}
+                  <b v-if="ultimaDevolucion.multa.pagada">(pagada)</b>.
+                  <button v-if="!ultimaDevolucion.multa.pagada" type="button" class="btn sm" :disabled="busy" @click="pagarMulta(ultimaDevolucion.multa.id)">Cobrar multa</button>
+                </template>
+                <template v-else>Préstamo #{{ ultimaDevolucion.id }} devuelto a tiempo.</template>
+              </div>
+            </form>
+
+            <form class="panel" @submit.prevent="pagarMulta(Number(multaId))">
+              <h2>Cobrar una multa</h2>
+              <label>Número de multa
+                <input type="number" min="1" v-model="multaId" required>
+              </label>
+              <button class="btn" :disabled="busy">Marcar como pagada</button>
+            </form>
+          </div>
+        </div>
+
+        <h2 class="section-title">Préstamos activos</h2>
+        <p v-if="!activosOk" class="alert warn">
+          La API solo permite al administrador listar los préstamos activos. Para devolver un libro, escribe el número de préstamo que aparece al registrarlo.
+        </p>
+        <p v-else-if="!activos.length" class="empty small">No hay préstamos activos.</p>
+        <div v-else class="table-wrap">
+          <table>
+            <thead><tr><th>#</th><th>Libro</th><th>Lector</th><th>Prestado</th><th>Vence</th><th></th></tr></thead>
+            <tbody>
+              <tr v-for="p in activos" :key="p.id">
+                <td>{{ p.id }}</td>
+                <td><strong>{{ tituloDe(p) }}</strong><br><small>{{ codigoDe(p) }}</small></td>
+                <td><template v-if="lectorDe(p)">{{ lectorDe(p).nombre }}<br><small>{{ lectorDe(p).documento }}</small></template><template v-else>Usuario #{{ p.usuario_id }}</template></td>
+                <td>{{ fmtFecha(p.fecha_prestamo) }}</td>
+                <td>{{ fmtFecha(p.fecha_vencimiento) }}<br><span class="pill" :class="vencido(p) ? 'red' : 'green'">{{ textoVence(p) }}</span></td>
+                <td class="right"><button class="btn sm" :disabled="busy" @click="devolver(p.id)">Devolver</button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ---------- USUARIOS ---------- -->
+      <section v-if="view==='usuarios' && esStaff">
+        <header class="page-head">
+          <div><h1>Usuarios</h1><p class="sub">{{ usuarios.length }} registrados</p></div>
+          <button class="btn primary" @click="abrirUsuario()">Agregar usuario</button>
+        </header>
+        <div class="toolbar">
+          <input class="search" type="search" v-model="filtroUsuarios" placeholder="Busca por nombre, documento o correo" aria-label="Buscar usuarios">
+        </div>
+        <p v-if="!usuariosFiltrados.length" class="empty small">{{ cargando ? 'Cargando…' : 'No hay usuarios que coincidan.' }}</p>
+        <div v-else class="table-wrap">
+          <table>
+            <thead><tr><th>Nombre</th><th>Documento</th><th>Correo</th><th>Rol</th><th>Estado</th><th></th></tr></thead>
+            <tbody>
+              <tr v-for="u in usuariosFiltrados" :key="u.id" :class="{off: !u.activo}">
+                <td><strong>{{ u.nombre }}</strong></td>
+                <td>{{ u.documento }}</td>
+                <td>{{ u.correo }}</td>
+                <td><span class="pill" :class="u.rol==='lector' ? '' : 'brass'">{{ rolLabel(u.rol) }}</span></td>
+                <td><span class="pill" :class="u.activo ? 'green' : 'red'">{{ u.activo ? 'Activo' : 'Inactivo' }}</span></td>
+                <td class="right nowrap">
+                  <button class="btn sm ghost" @click="abrirUsuario(u)">Editar</button>
+                  <button v-if="puedeDesactivar(u)" class="btn sm ghost danger" @click="desactivar(u)">Desactivar</button>
+                  <button v-else-if="!u.activo && esAdmin" class="btn sm ghost" @click="activar(u)">Activar</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ---------- REPORTES ---------- -->
+      <section v-if="view==='reportes' && esAdmin">
+        <header class="page-head">
+          <div><h1>Reportes</h1><p class="sub">Resumen de la actividad de la biblioteca</p></div>
+        </header>
+
+        <div class="cols">
+          <div class="panel">
+            <h2>Libros más prestados</h2>
+            <p v-if="!masPrestados.length" class="empty small">Aún no hay préstamos registrados.</p>
+            <ol class="bars">
+              <li v-for="m in masPrestados" :key="m.libro_id">
+                <span class="bar-label">{{ m.titulo }}</span>
+                <span class="bar"><i :style="{width: (m.total_prestamos / maxPrestamos * 100) + '%'}"></i></span>
+                <b>{{ m.total_prestamos }}</b>
+              </li>
+            </ol>
+          </div>
+
+          <div class="panel">
+            <h2>Lectores con préstamos vencidos</h2>
+            <p v-if="!morosos.length" class="empty small">Nadie tiene préstamos vencidos.</p>
+            <ul class="people">
+              <li v-for="u in morosos" :key="u.id"><strong>{{ u.nombre }}</strong><small>{{ u.documento }} · {{ u.correo }}</small></li>
+            </ul>
+          </div>
+        </div>
+
+        <h2 class="section-title">Préstamos activos ({{ activos.length }})</h2>
+        <p v-if="!activos.length" class="empty small">No hay préstamos activos.</p>
+        <div v-else class="table-wrap">
+          <table>
+            <thead><tr><th>#</th><th>Libro</th><th>Lector</th><th>Vence</th></tr></thead>
+            <tbody>
+              <tr v-for="p in activos" :key="p.id">
+                <td>{{ p.id }}</td>
+                <td><strong>{{ tituloDe(p) }}</strong><br><small>{{ codigoDe(p) }}</small></td>
+                <td><template v-if="lectorDe(p)">{{ lectorDe(p).nombre }}</template><template v-else>Usuario #{{ p.usuario_id }}</template></td>
+                <td>{{ fmtFecha(p.fecha_vencimiento) }} <span class="pill" :class="vencido(p) ? 'red' : 'green'">{{ textoVence(p) }}</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ===================== MODALES ===================== -->
+  <div v-if="libroModal.abierto" class="overlay" @mousedown.self="libroModal.abierto=false">
+    <form class="modal" role="dialog" aria-modal="true" aria-labelledby="t-libro" @submit.prevent="guardarLibro">
+      <h2 id="t-libro">{{ libroModal.id ? 'Editar libro' : 'Agregar libro' }}</h2>
+      <label>ISBN
+        <input v-model="libroModal.isbn" :disabled="!!libroModal.id" required maxlength="20">
+      </label>
+      <label>Título <input v-model="libroModal.titulo" required maxlength="200"></label>
+      <label>Autor <input v-model="libroModal.autor" required maxlength="120"></label>
+      <div class="row2">
+        <label>Categoría <input v-model="libroModal.categoria" maxlength="60"></label>
+        <label>Año de publicación <input type="number" v-model="libroModal.anio" min="0" max="2100"></label>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" @click="libroModal.abierto=false">Cancelar</button>
+        <button class="btn primary" :disabled="busy">{{ libroModal.id ? 'Guardar cambios' : 'Agregar libro' }}</button>
+      </div>
+    </form>
+  </div>
+
+  <div v-if="ejModal.abierto" class="overlay" @mousedown.self="ejModal.abierto=false">
+    <form class="modal" role="dialog" aria-modal="true" aria-labelledby="t-ej" @submit.prevent="guardarEjemplar">
+      <h2 id="t-ej">Agregar ejemplar</h2>
+      <p class="sub">{{ ejModal.libro.titulo }}</p>
+      <label>Código del ejemplar
+        <input v-model="ejModal.codigo" required maxlength="30" autofocus>
+        <small>Debe ser único, por ejemplo la etiqueta pegada en el lomo.</small>
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" @click="ejModal.abierto=false">Cancelar</button>
+        <button class="btn primary" :disabled="busy">Agregar ejemplar</button>
+      </div>
+    </form>
+  </div>
+
+  <div v-if="usuarioModal.abierto" class="overlay" @mousedown.self="usuarioModal.abierto=false">
+    <form class="modal" role="dialog" aria-modal="true" aria-labelledby="t-usr" @submit.prevent="guardarUsuario">
+      <h2 id="t-usr">{{ usuarioModal.id ? 'Editar usuario' : 'Agregar usuario' }}</h2>
+      <label>Nombre completo <input v-model="usuarioModal.nombre" required maxlength="100"></label>
+      <div class="row2">
+        <label>Documento <input v-model="usuarioModal.documento" :disabled="!!usuarioModal.id" required maxlength="20"></label>
+        <label>Rol
+          <select v-model="usuarioModal.rol" :disabled="!!usuarioModal.id">
+            <option v-for="r in (usuarioModal.id ? [usuarioModal.rol] : rolesCreables)" :key="r" :value="r">{{ rolLabel(r) }}</option>
+          </select>
+        </label>
+      </div>
+      <label>Correo <input type="email" v-model="usuarioModal.correo" required maxlength="120"></label>
+      <label>Contraseña
+        <input type="password" v-model="usuarioModal.contrasena" :required="!usuarioModal.id" minlength="6" maxlength="72" autocomplete="new-password">
+        <small v-if="usuarioModal.id">Déjala vacía para conservar la actual.</small>
+      </label>
+      <label v-if="usuarioModal.id && esAdmin" class="check">
+        <input type="checkbox" v-model="usuarioModal.activo"> Usuario activo
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" @click="usuarioModal.abierto=false">Cancelar</button>
+        <button class="btn primary" :disabled="busy">{{ usuarioModal.id ? 'Guardar cambios' : 'Agregar usuario' }}</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ===================== AVISOS ===================== -->
+  <div class="toasts" aria-live="polite">
+    <div v-for="t in toasts" :key="t.id" class="toast" :class="t.tipo">{{ t.texto }}</div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+<script src="api.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
