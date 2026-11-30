@@ -1,0 +1,38 @@
+name: CI BiblioPer
+
+on:
+  push:
+    branches: [develop, feature]
+  pull_request:
+    branches: [develop]
+
+jobs:
+  backend:
+    name: Verificar backend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sistema-biblioteca/backend
+
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: sistema-biblioteca/backend/requirements.txt
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Verificar sintaxis
+        run: python -m compileall -q app
+
+      - name: Prueba de humo de la API
+        run: |
+          python -c "from app.main import app; assert any(r.path == '/login' for r in app.routes); print('API cargada:', len(app.routes), 'rutas')"
