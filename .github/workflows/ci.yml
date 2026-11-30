@@ -2,9 +2,17 @@ name: CI BiblioPer
 
 on:
   push:
-    branches: [develop, feature]
+    branches: [main, develop, feature]
   pull_request:
-    branches: [develop]
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   backend:
@@ -36,3 +44,43 @@ jobs:
       - name: Prueba de humo de la API
         run: |
           python -c "from app.main import app; assert any(r.path == '/login' for r in app.routes); print('API cargada:', len(app.routes), 'rutas')"
+
+  frontend:
+    name: Verificar frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sistema-biblioteca/frontend
+
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Verificar archivos y referencias
+        run: |
+          test -s css/styles.css
+          test -s js/api.js
+          test -s js/app.js
+          test -s js/index.html
+          grep -q 'styles.css' js/index.html
+          grep -q 'api.js' js/index.html
+          grep -q 'app.js' js/index.html
+
+      - name: Verificar sintaxis JavaScript
+        run: |
+          node --check js/api.js
+          node --check js/app.js
+
+      - name: Guardar artefacto del frontend
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-biblioper
+          path: sistema-biblioteca/frontend
+          if-no-files-found: error
+          retention-days: 14
